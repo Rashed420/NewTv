@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LiveTV BD — Watch Live Channels</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.4.12/dist/hls.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0b0c10;
+    --bg2: #13141a;
+    --bg3: #1c1d24;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #f0f0f2;
+    --text2: #9a9aad;
+    --text3: #5a5a72;
+    --red: #e8403a;
+    --red-bg: rgba(232,64,58,0.12);
+    --green: #22c97a;
+    --green-bg: rgba(34,201,122,0.12);
+    --accent: #4f8ef7;
+  }
+
+  html, body { height: 100%; }
+  body {
+    font-family: 'Sora', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+  }
+
+  /* TOPBAR */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    height: 56px;
+    background: rgba(11,12,16,0.95);
+    backdrop-filter: blur(12px);
+    border-bottom: 0.5px solid var(--border);
+    display: flex; align-items: center; padding: 0 20px; gap: 14px;
+  }
+  .logo {
+    font-size: 18px; font-weight: 600; color: var(--text);
+    display: flex; align-items: center; gap: 9px; flex-shrink: 0;
+  }
+  .logo-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--red);
+    box-shadow: 0 0 8px var(--red);
+    animation: blink 1.4s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .cats {
+    display: flex; gap: 6px; overflow-x: auto; flex: 1;
+    scrollbar-width: none;
+  }
+  .cats::-webkit-scrollbar { display: none; }
+  .cat {
+    flex-shrink: 0;
+    font-size: 12px; font-weight: 500;
+    padding: 5px 13px; border-radius: 20px;
+    border: 0.5px solid var(--border2);
+    color: var(--text2); cursor: pointer;
+    background: transparent;
+    transition: all .15s; white-space: nowrap;
+  }
+  .cat:hover { color: var(--text); border-color: rgba(255,255,255,0.3); }
+  .cat.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .search-wrap {
+    flex-shrink: 0; position: relative;
+  }
+  .search-wrap input {
+    background: var(--bg3);
+    border: 0.5px solid var(--border2);
+    color: var(--text);
+    border-radius: 20px;
+    padding: 6px 14px 6px 34px;
+    font-size: 13px; font-family: 'Sora', sans-serif;
+    width: 180px; outline: none;
+    transition: border-color .15s;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap input::placeholder { color: var(--text3); }
+  .search-wrap svg {
+    position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+    opacity: 0.4; pointer-events: none;
+  }
+
+  /* LAYOUT */
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    min-height: 100vh;
+    padding-top: 56px;
+  }
+
+  /* LEFT — PLAYER */
+  .left { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+
+  .player-wrap {
+    background: #000;
+    border-radius: 12px;
+    overflow: hidden;
+    aspect-ratio: 16/9;
+    position: relative;
+  }
+  .player-wrap video { width: 100%; height: 100%; display: block; }
+
+  .player-overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px; background: rgba(0,0,0,0.75);
+    transition: opacity .3s;
+  }
+  .player-overlay.hidden { opacity: 0; pointer-events: none; }
+  .play-circle {
+    width: 60px; height: 60px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.2);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .play-tri {
+    width: 0; height: 0;
+    border-top: 12px solid transparent;
+    border-bottom: 12px solid transparent;
+    border-left: 20px solid rgba(255,255,255,0.5);
+    margin-left: 4px;
+  }
+  .overlay-text { font-size: 13px; color: rgba(255,255,255,0.5); }
+
+  .spinner {
+    width: 36px; height: 36px;
+    border: 2px solid rgba(255,255,255,0.15);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    display: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* STATUS BAR */
+  .status-bar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 16px;
+    background: var(--bg2);
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+  }
+  .live-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text3); flex-shrink: 0;
+    transition: background .3s;
+  }
+  .live-dot.on { background: var(--red); box-shadow: 0 0 6px var(--red); animation: blink 1.4s infinite; }
+  .live-dot.loading { background: #EF9F27; animation: blink .6s infinite; }
+  .live-dot.err { background: var(--red); animation: none; }
+  .status-name { font-size: 14px; font-weight: 500; }
+  .status-sub { font-size: 12px; color: var(--text2); margin-left: 4px; }
+  .live-badge {
+    margin-left: auto; font-size: 11px; font-weight: 600;
+    padding: 3px 9px; border-radius: 4px; letter-spacing: .5px;
+    background: var(--red-bg); color: var(--red);
+    display: none;
+  }
+  .live-badge.show { display: block; }
+  .err-badge {
+    margin-left: auto; font-size: 11px; font-weight: 500;
+    padding: 3px 9px; border-radius: 4px;
+    background: rgba(255,255,255,0.06); color: var(--text2);
+    display: none;
+  }
+  .err-badge.show { display: block; }
+
+  /* HOW TO USE BOX */
+  .howto {
+    padding: 14px 16px;
+    background: var(--bg2);
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    font-size: 12px; color: var(--text2); line-height: 1.8;
+  }
+  .howto b { color: var(--text); font-weight: 500; }
+  .howto-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
+
+  /* RIGHT — CHANNEL LIST */
+  .right {
+    border-left: 0.5px solid var(--border);
+    background: var(--bg2);
+    display: flex; flex-direction: column;
+    height: calc(100vh - 56px);
+    position: sticky; top: 56px;
+  }
+  .right-head {
+    padding: 14px 16px;
+    border-bottom: 0.5px solid var(--border);
+    font-size: 13px; font-weight: 500; color: var(--text2);
+    display: flex; align-items: center; gap-6px;
+    flex-shrink: 0;
+  }
+  .ch-count { color: var(--text3); margin-left: 5px; font-weight: 400; }
+
+  .channel-list {
+    overflow-y: auto; flex: 1;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg3) transparent;
+  }
+  .channel-list::-webkit-scrollbar { width: 4px; }
+  .channel-list::-webkit-scrollbar-track { background: transparent; }
+  .channel-list::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 4px; }
+
+  .ch-item {
+    display: flex; align-items: center; gap: 11px;
+    padding: 10px 16px; cursor: pointer;
+    border-bottom: 0.5px solid var(--border);
+    transition: background .12s;
+  }
+  .ch-item:hover { background: var(--bg3); }
+  .ch-item.active { background: rgba(79,142,247,0.1); border-left: 2px solid var(--accent); padding-left: 14px; }
+
+  .ch-logo {
+    width: 44px; height: 44px; border-radius: 8px;
+    background: var(--bg3); padding: 3px;
+    object-fit: contain; flex-shrink: 0;
+    border: 0.5px solid var(--border);
+  }
+  .ch-info { flex: 1; min-width: 0; }
+  .ch-name {
+    font-size: 12px; font-weight: 500; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ch-cat {
+    font-size: 10px; color: var(--text3); margin-top: 2px;
+    text-transform: uppercase; letter-spacing: .4px;
+  }
+  .ch-live-pill {
+    font-size: 9px; font-weight: 600; letter-spacing: .3px;
+    padding: 2px 6px; border-radius: 3px;
+    background: var(--red-bg); color: var(--red);
+    flex-shrink: 0;
+  }
+
+  .no-result {
+    padding: 32px 16px; text-align: center;
+    font-size: 13px; color: var(--text3);
+    display: none;
+  }
+
+  /* TOKEN MODAL */
+  .modal-bg {
+    display: none; position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);
+    align-items: center; justify-content: center;
+  }
+  .modal-bg.show { display: flex; }
+  .modal {
+    background: var(--bg2); border: 0.5px solid var(--border2);
+    border-radius: 14px; padding: 24px; width: 90%; max-width: 480px;
+  }
+  .modal h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .modal p { font-size: 12px; color: var(--text2); line-height: 1.7; margin-bottom: 14px; }
+  .modal input {
+    width: 100%; padding: 10px 14px;
+    background: var(--bg3); border: 0.5px solid var(--border2);
+    border-radius: 8px; color: var(--text);
+    font-size: 12px; font-family: 'Sora', sans-serif;
+    outline: none; margin-bottom: 12px;
+  }
+  .modal input:focus { border-color: var(--accent); }
+  .modal-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .btn {
+    padding: 8px 18px; border-radius: 8px; font-size: 13px;
+    font-family: 'Sora', sans-serif; cursor: pointer; font-weight: 500;
+    transition: opacity .15s;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn-primary { background: var(--accent); color: #fff; border: none; }
+  .btn-ghost { background: transparent; color: var(--text2); border: 0.5px solid var(--border2); }
+
+  /* TOAST */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--bg3); border: 0.5px solid var(--border2);
+    color: var(--text); padding: 10px 20px; border-radius: 24px;
+    font-size: 13px; opacity: 0; transition: all .3s; z-index: 300;
+    white-space: nowrap; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* RESPONSIVE */
+  @media (max-width: 768px) {
+    .layout { grid-template-columns: 1fr; }
+    .right {
+      height: auto; position: static;
+      border-left: none; border-top: 0.5px solid var(--border);
+      max-height: 400px;
+    }
+    .search-wrap input { width: 130px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">
+    <span class="logo-dot"></span>
+    LiveTV BD
+  </div>
+  <div class="cats">
+    <div class="cat active" onclick="filterCat('all',this)">All</div>
+    <div class="cat" onclick="filterCat('bangla',this)">Bangla</div>
+    <div class="cat" onclick="filterCat('sports',this)">Sports</div>
+    <div class="cat" onclick="filterCat('hindi',this)">Hindi</div>
+    <div class="cat" onclick="filterCat('english',this)">English</div>
+    <div class="cat" onclick="filterCat('kids',this)">Kids</div>
+    <div class="cat" onclick="filterCat('islamic',this)">Islamic</div>
+    <div class="cat" onclick="filterCat('news',this)">News</div>
+  </div>
+  <div class="search-wrap">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="searchInput" placeholder="Search channels..." oninput="searchCh()">
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+  <!-- LEFT -->
+  <div class="left">
+    <div class="player-wrap">
+      <video id="mainVid" controls playsinline></video>
+      <div class="player-overlay" id="playerOverlay">
+        <div class="play-circle"><div class="play-tri"></div></div>
+        <div class="overlay-text">Channel select করুন</div>
+      </div>
+      <div class="player-overlay hidden" id="loadingOverlay">
+        <div class="spinner" id="spinner" style="display:block"></div>
+        <div class="overlay-text">Stream load হচ্ছে...</div>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <div class="live-dot" id="liveDot"></div>
+      <div>
+        <span class="status-name" id="statusName">কোনো channel select হয়নি</span>
+        <span class="status-sub" id="statusSub"></span>
+      </div>
+      <div class="live-badge" id="liveBadge">LIVE</div>
+      <div class="err-badge" id="errBadge">Token Update করুন</div>
+    </div>
+
+    <div class="howto">
+      <div class="howto-title">কীভাবে ব্যবহার করবেন</div>
+      ডানদিকের list থেকে যেকোনো channel-এ click করুন। Stream চালু হবে।<br>
+      যদি <b>Token expire</b> error আসে — channel-এ আবার click করুন এবং <b>নতুন m3u8 URL</b> paste করুন।<br>
+      URL পেতে: <b>tv.bdixbd.org → Channel click → F12 → Network → m3u8</b>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right">
+    <div class="right-head">
+      Live Channels <span class="ch-count" id="chCount"></span>
+    </div>
+    <div class="channel-list" id="channelList"></div>
+    <div class="no-result" id="noResult">কোনো channel পাওয়া যায়নি</div>
+  </div>
+</div>
+
+<!-- TOKEN MODAL -->
+<div class="modal-bg" id="tokenModal">
+  <div class="modal">
+    <h3 id="modalTitle">Stream URL দিন</h3>
+    <p>
+      tv.bdixbd.org তে গিয়ে এই channel play করুন।<br>
+      তারপর <b>F12 → Network → m3u8</b> filter করে<br>
+      যে URL আসবে সেটা নিচে paste করুন।
+    </p>
+    <input type="text" id="tokenInput" placeholder="http://103.144.89.251:8082/.../index.m3u8?token=...">
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="playFromModal()">Play করুন</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+const IMG_BASE = 'http://tv.bdixbd.org/assets/images/';
+
+const channels = [
+  {name:'A SPORTS HD',slug:'a-sports-hd',img:'A SPORTS HD1745044782.png',cat:'sports',stream:'A-SPORTS-HD'},
+  {name:'ALJAZEERA HD',slug:'aljazeera-hd',img:'ALJAZEETA HD1745044358.png',cat:'news',stream:'ALJAZEERA-HD'},
+  {name:'AND FLIX HD',slug:'and-flix-hd',img:'AND FLIX HD1745040018.png',cat:'hindi',stream:'AND-FLIX-HD'},
+  {name:'AND PICTURES HD',slug:'and-pictures-hd',img:'AND PICTURS HD1745031440.png',cat:'hindi',stream:'AND-PICTURES-HD'},
+  {name:'AND PRIVE HD',slug:'and-prive-hd',img:'AND PRIVE HD1745040451.png',cat:'hindi',stream:'AND-PRIVE-HD'},
+  {name:'AND XPLORE',slug:'and-xplore',img:'AND XPLORE1745043080.png',cat:'english',stream:'AND-XPLORE'},
+  {name:'ANIMAL PLANET HD',slug:'animal-planet-hd',img:'ANIMAL PLANET HD1745038671.png',cat:'english',stream:'ANIMAL-PLANET-HD'},
+  {name:'ATN BANGLA',slug:'atn-bangla',img:'ATN BANGLA1745044183.png',cat:'bangla',stream:'ATN-BANGLA'},
+  {name:'ATN NEWS',slug:'atn-news',img:'ATN NEWS1745045113.png',cat:'news',stream:'ATN-NEWS'},
+  {name:'AXN HD',slug:'axn-hd',img:'AXN HD1745045171.png',cat:'english',stream:'AXN-HD'},
+  {name:'BAL BHARAT',slug:'bal-bharat',img:'BAL BHARAT1745041576.png',cat:'kids',stream:'BAL-BHARAT'},
+  {name:'BBC EARTH HD',slug:'bbc-earth-hd',img:'BBC EARTH HD1745150455.png',cat:'english',stream:'BBC-EARTH-HD'},
+  {name:'BBC NEWS',slug:'bbc-news',img:'BBC NEWS1745042816.png',cat:'news',stream:'BBC-NEWS'},
+  {name:'CARTOON NETWORK',slug:'cartoon-network',img:'CARTOON NETWORK1745033414.png',cat:'kids',stream:'CARTOON-NETWORK'},
+  {name:'CHANNEL 24',slug:'channel-24',img:'CHANNEL 241745044263.png',cat:'news',stream:'CHANNEL-24'},
+  {name:'CHANNEL I',slug:'channel-i',img:'CHANNEL I1745044237.png',cat:'bangla',stream:'CHANNEL-I'},
+  {name:'COLORS BANGLA CINEMA',slug:'colors-bangla-cinema',img:'COLORS BANGLA CINEMA1745041486.png',cat:'bangla',stream:'COLORS-BANGLA-CINEMA'},
+  {name:'COLORS BANGLA HD',slug:'colors-bangla-hd',img:'COLORS BANGLA HD1745033576.png',cat:'bangla',stream:'COLORS-BANGLA-HD'},
+  {name:'COLORS CINEPLEX HD',slug:'colors-cineplex-hd',img:'COLORS CINEPLEX HD1745033519.png',cat:'hindi',stream:'COLORS-CINEPLEX-HD'},
+  {name:'COLORS HD',slug:'colors-hd',img:'COLORS HD1745031404.png',cat:'hindi',stream:'COLORS-HD'},
+  {name:'DISCOVERY HD',slug:'discovery-hd',img:'discovery hd.png',cat:'english',stream:'DISCOVERY-HD'},
+  {name:'DURANTA TV',slug:'duranta-tv',img:'DURANTA TV1745043400.png',cat:'bangla',stream:'DURANTA-TV'},
+  {name:'ENTERR 10',slug:'enterr-10',img:'ENTERR 101745044330.png',cat:'hindi',stream:'ENTERR-10'},
+  {name:'EUROSPORTS HD',slug:'eurosports-hd',img:'EUROSPORTS HD1745040406.png',cat:'sports',stream:'EUROSPORTS-HD'},
+  {name:'FAST SPORTS HD',slug:'fast-sports-hd',img:'FAST SPORTS HD1745044750.png',cat:'sports',stream:'FAST-SPORTS-HD'},
+  {name:'GAZI TV HD',slug:'gazi-tv-hd',img:'',cat:'bangla',stream:'GAZI.TV.HD'},
+  {name:'GEO NEWS HD',slug:'geo-news-hd',img:'GEO NEWS HD1745044892.png',cat:'news',stream:'GEO-NEWS-HD'},
+  {name:'GOLF SPORTS',slug:'golf-sports',img:'GOLF SPORTS1745043338.png',cat:'sports',stream:'GOLF-SPORTS'},
+  {name:'GTV',slug:'gtv',img:'GTV1745042853.png',cat:'bangla',stream:'GTV'},
+  {name:'HBO HD',slug:'hbo-hd',img:'HBO HD1745045202.png',cat:'english',stream:'HBO-HD'},
+  {name:'HISTORY TV HD',slug:'history-tv-hd',img:'HISTORY TV HD1745033679.png',cat:'english',stream:'HISTORY-TV-HD'},
+  {name:'HITZ MUSIC',slug:'hitz-music',img:'HITZ MUSIC1745043478.png',cat:'hindi',stream:'HITZ-MUSIC'},
+  {name:'HUM TV',slug:'hum-tv',img:'HUM TV1745044837.png',cat:'hindi',stream:'HUM-TV'},
+  {name:'HUNGAMA',slug:'hungama',img:'HUNGAMA1745041551.png',cat:'kids',stream:'HUNGAMA'},
+  {name:'INDEPENDENT TV',slug:'independent-tv',img:'INDEPENDENT TV1745044077.png',cat:'bangla',stream:'INDEPENDENT-TV'},
+  {name:'JALSHA MOVIES HD',slug:'jalsha-movies-hd',img:'JALSHA MOVIES HD1745034005.png',cat:'hindi',stream:'JALSHA-MOVIES-HD'},
+  {name:'JAMUNA TV',slug:'jamuna-tv',img:'JAMUNA TV1745044052.png',cat:'bangla',stream:'JAMUNA-TV'},
+  {name:'LOTUS TV',slug:'lotus-tv',img:'LOTUS TV1745044960.png',cat:'hindi',stream:'LOTUS-TV'},
+  {name:'LOVE NATURE',slug:'love-nature',img:'LOVE NATURE1745043370.png',cat:'english',stream:'LOVE-NATURE'},
+  {name:'MAASRANGA HD',slug:'maasranga-hd',img:'MAASRANGA HD1745044117.png',cat:'bangla',stream:'MAASRANGA-HD'},
+  {name:'MADANI TV HD',slug:'madani-tv-hd',img:'MADANI TV HD1745044303.png',cat:'islamic',stream:'MADANI-TV-HD'},
+  {name:'MN PLUS',slug:'mn-plus',img:'MN PLUS1745040057.png',cat:'hindi',stream:'MN-PLUS'},
+  {name:'MNX HD',slug:'mnx-hd',img:'MNX HD1745039955.png',cat:'english',stream:'MNX-HD'},
+  {name:'MOVIES NOW HD',slug:'movies-now-hd',img:'MOVIES NOW HD1745040368.png',cat:'hindi',stream:'MOVIES-NOW-HD'},
+  {name:'NAGORIK',slug:'nagorik',img:'NAGORIK1745042776.png',cat:'bangla',stream:'NAGORIK'},
+  {name:'NATGEO HD',slug:'natgeo-hd',img:'NATGEO HD1745038634.png',cat:'english',stream:'NATGEO-HD'},
+  {name:'NATGEO WILD HD',slug:'natgeo-wild-hd',img:'NATGEO WILD HD1745038542.png',cat:'english',stream:'NATGEO-WILD-HD'},
+  {name:'NICK',slug:'nick',img:'NICK1745041451.png',cat:'kids',stream:'NICK'},
+  {name:'NICK JR',slug:'nick-jr',img:'NICK JR1745042397.png',cat:'kids',stream:'NICK-JR'},
+  {name:'PEACE TV BANGLA',slug:'peace-tv-bangla',img:'PEACE TV BANGLA1745044480.png',cat:'islamic',stream:'PEACE-TV-BANGLA'},
+  {name:'POGO',slug:'pogo',img:'POGO1745041515.png',cat:'kids',stream:'POGO'},
+  {name:'PTV SPORTS HD',slug:'ptv-sports-hd',img:'PTV SPORTS HD1745044993.png',cat:'sports',stream:'PTV-SPORTS-HD'},
+  {name:'ROMEDY NOW',slug:'romedy-now',img:'ROMEDY NOW1745039988.png',cat:'english',stream:'ROMEDY-NOW'},
+  {name:'SOMOY TV',slug:'somoy-tv',img:'SOMOY TV1745044149.png',cat:'bangla',stream:'SOMOY-TV'},
+  {name:'SONIC',slug:'sonic',img:'SONIC1745041154.png',cat:'kids',stream:'SONIC'},
+  {name:'SONY AAT',slug:'sony-aat',img:'SONY AAT1745041124.png',cat:'hindi',stream:'SONY-AAT'},
+  {name:'SONY BBC EARTH HD',slug:'sony-bbc-earth-hd',img:'SONY BBC EARTH HD1745031522.png',cat:'english',stream:'SONY-BBC-EARTH-HD'},
+  {name:'SONY ENT HD',slug:'sony-ent-hd',img:'SONY ENT HD1745033553.png',cat:'hindi',stream:'SONY-ENT-HD'},
+  {name:'SONY MAX HD',slug:'sony-max-hd',img:'SONY MAX HD1745034069.png',cat:'hindi',stream:'SONY-MAX-HD'},
+  {name:'SONY PIX HD',slug:'sony-pix-hd',img:'SONY PIX HD1745039925.png',cat:'english',stream:'SONY-PIX-HD'},
+  {name:'SONY SPORTS 1 HD',slug:'sony-sports-1-hd',img:'sony sports 1 hd.png',cat:'sports',stream:'SONY-SPORTS-1-HD'},
+  {name:'SONY SPORTS 2 HD',slug:'sony-sports-2-hd',img:'sony sports 2 hd.png',cat:'sports',stream:'SONY-SPORTS-2-HD'},
+  {name:'SONY SPORTS 3',slug:'sony-sports-3',img:'Sony sports 3.png',cat:'sports',stream:'SONY-SPORTS-3'},
+  {name:'SONY SPORTS 4',slug:'sony-sports-4',img:'sony sports 4.png',cat:'sports',stream:'SONY-SPORTS-4'},
+  {name:'SONY SPORTS 5 HD',slug:'sony-sports-5-hd',img:'sony sports 5 hd.png',cat:'sports',stream:'SONY-SPORTS-5-HD'},
+  {name:'SONY YAY',slug:'sony-yay',img:'SONY YAY1745045046.png',cat:'kids',stream:'SONY-YAY'},
+  {name:'SSC SPORTS',slug:'ssc-sports',img:'ssc 1 hd.png',cat:'sports',stream:'SSC-SPORTS'},
+  {name:'SSC SPORTS 5 HD',slug:'ssc-sports-5-hd',img:'ssc 5 hd.png',cat:'sports',stream:'SSC-SPORTS-5-HD'},
+  {name:'STAR BHARAT HD',slug:'star-bharat-hd',img:'STAR BHARAT HD1745045255.png',cat:'hindi',stream:'STAR-BHARAT-HD'},
+  {name:'STAR GOLD 2 HD',slug:'star-gold-2-hd',img:'STAR GOLD 2 HD1745043441.png',cat:'hindi',stream:'STAR-GOLD-2-HD'},
+  {name:'STAR GOLD HD',slug:'star-gold-hd',img:'STAR GOLD HD1745034037.png',cat:'hindi',stream:'STAR-GOLD-HD'},
+  {name:'STAR GOLD SELECT HD',slug:'star-gold-select-hd',img:'STAR GOLD SELECT HD1745043508.png',cat:'hindi',stream:'STAR-GOLD-SELECT-HD'},
+  {name:'STAR JALSHA HD',slug:'star-jalsha-hd',img:'STAR JALSHA HD1745033819.png',cat:'bangla',stream:'STAR-JALSHA-HD'},
+  {name:'STAR MOVIES HD',slug:'star-movies-hd',img:'STAR MOVIES HD1745040174.png',cat:'english',stream:'STAR-MOVIES-HD'},
+  {name:'STAR MOVIES SELECT HD',slug:'star-movies-select-hd',img:'STAR MOVIES SELECT HD1745038723.png',cat:'english',stream:'STAR-MOVIES-SELECT-HD'},
+  {name:'STAR PLUS HD',slug:'star-plus-hd',img:'STAR PLUS HD1745038577.png',cat:'hindi',stream:'STAR-PLUS-HD'},
+  {name:'STAR SELECT 1 HD',slug:'star-select-1-hd',img:'STAR SELECT 1 HD1745038777.png',cat:'sports',stream:'STAR-SELECT-1-HD'},
+  {name:'STAR SPORTS 1 HD',slug:'star-sports-1-hd',img:'STAR SPORTS 1 HD1744991778.png',cat:'sports',stream:'STAR-SPORTS-1-HD'},
+  {name:'STAR SPORTS 2 HD',slug:'star-sports-2-hd',img:'STAR SPORTS 2 HD1744991842.png',cat:'sports',stream:'STAR-SPORTS-2-HD'},
+  {name:'STAR SPORTS 3',slug:'star-sports-3',img:'STAR SPORTS 31745039893.png',cat:'sports',stream:'STAR-SPORTS-3'},
+  {name:'STAR SPORTS SELECT 2 HD',slug:'star-sports-select-2-hd',img:'STAR SPORTS SELECT 2 HD1745033722.png',cat:'sports',stream:'STAR-SPORTS-SELECT-2-HD'},
+  {name:'SUN BANGLA HD',slug:'sun-bangla-hd',img:'SUN BANGLA HD1745033791.png',cat:'bangla',stream:'SUN-BANGLA-HD'},
+  {name:'SUPER HUNGAMA',slug:'super-hungama',img:'SUPER HUNGAMA1745044022.png',cat:'kids',stream:'SUPER-HUNGAMA'},
+  {name:'T SPORTS HD',slug:'t-sports-hd',img:'T SPORTS1744972630.png',cat:'sports',stream:'T-SPORTS-HD'},
+  {name:'TLC HD',slug:'tlc-hd',img:'TLC HD1745033484.png',cat:'english',stream:'TLC-HD'},
+  {name:'TRAVEL XP',slug:'travel-xp',img:'TRAVEL XP1745043118.png',cat:'english',stream:'TRAVEL-XP'},
+  {name:'ZEE BANGLA CINEMA',slug:'zee-bangla-cinema',img:'ZEE BANGLA CINEMA1745040996.png',cat:'bangla',stream:'ZEE-BANGLA-CINEMA'},
+  {name:'ZEE BANGLA HD',slug:'zee-bangla-hd',img:'ZEE BANGLA HD1745033633.png',cat:'bangla',stream:'ZEE-BANGLA-HD'},
+  {name:'ZEE CAFE HD',slug:'zee-cafe-hd',img:'ZEE CAFE HD1745040102.png',cat:'hindi',stream:'ZEE-CAFE-HD'},
+  {name:'ZEE CINEMA HD',slug:'zee-cinema-hd',img:'ZEE CINEMA HD1745033602.png',cat:'hindi',stream:'ZEE-CINEMA-HD'},
+  {name:'ZEE TV HD',slug:'zee-tv-hd',img:'ZEE TV HD1745033383.png',cat:'hindi',stream:'ZEE-TV-HD'},
+  {name:'ZING',slug:'zing',img:'ZING1745042718.png',cat:'hindi',stream:'ZING'},
+  {name:'ZOOM',slug:'zoom',img:'ZOOM1745040961.png',cat:'hindi',stream:'ZOOM'},
+];
+
+// Saved stream URLs (token-based, user can update)
+const savedUrls = {};
+let currentCat = 'all';
+let currentSearch = '';
+let activeSlug = null;
+let currentHls = null;
+
+function getCatLabel(c){
+  return {bangla:'Bangla',sports:'Sports',hindi:'Hindi',english:'English',kids:'Kids',islamic:'Islamic',news:'News'}[c]||c;
+}
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2500);
+}
+
+function setStatus(state, name, sub){
+  const dot = document.getElementById('liveDot');
+  const sn = document.getElementById('statusName');
+  const ss = document.getElementById('statusSub');
+  const lb = document.getElementById('liveBadge');
+  const eb = document.getElementById('errBadge');
+  dot.className = 'live-dot ' + state;
+  sn.textContent = name;
+  ss.textContent = sub || '';
+  lb.className = 'live-badge' + (state==='on' ? ' show' : '');
+  eb.className = 'err-badge' + (state==='err' ? ' show' : '');
+}
+
+function showLoading(){
+  document.getElementById('playerOverlay').classList.add('hidden');
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+}
+function hideLoading(){
+  document.getElementById('loadingOverlay').classList.add('hidden');
+}
+function showIdle(){
+  document.getElementById('playerOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('hidden');
+}
+
+let pendingChannel = null;
+
+function playChannel(ch, urlOverride){
+  // Destroy old hls
+  if(currentHls){ currentHls.destroy(); currentHls = null; }
+
+  const url = urlOverride || savedUrls[ch.slug];
+  if(!url){
+    // Ask for URL
+    pendingChannel = ch;
+    document.getElementById('modalTitle').textContent = ch.name + ' — Stream URL দিন';
+    document.getElementById('tokenInput').value = '';
+    document.getElementById('tokenModal').classList.add('show');
+    return;
+  }
+
+  // Mark active
+  activeSlug = ch.slug;
+  document.querySelectorAll('.ch-item').forEach(el=>el.classList.remove('active'));
+  const el = document.getElementById('chi-'+ch.slug);
+  if(el) el.classList.add('active');
+
+  showLoading();
+  setStatus('loading', ch.name, 'Connecting...');
+
+  const vid = document.getElementById('mainVid');
+
+  if(Hls.isSupported()){
+    const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+    currentHls = hls;
+    hls.loadSource(url);
+    hls.attachMedia(vid);
+    hls.on(Hls.Events.MANIFEST_PARSED, ()=>{
+      hideLoading();
+      setStatus('on', ch.name, getCatLabel(ch.cat) + ' • Live');
+      vid.play().catch(()=>{});
+      showToast(ch.name + ' চালু হয়েছে!');
+    });
+    hls.on(Hls.Events.ERROR, (e, d)=>{
+      if(d.fatal){
+        hideLoading();
+        showIdle();
+        setStatus('err', ch.name, 'Token expire হয়েছে');
+        showToast('Token expire! আবার URL দিন।');
+        // Remove saved url
+        delete savedUrls[ch.slug];
+        // Re-ask
+        setTimeout(()=>{ pendingChannel = ch; document.getElementById('modalTitle').textContent = ch.name + ' — নতুন URL দিন'; document.getElementById('tokenInput').value=''; document.getElementById('tokenModal').classList.add('show'); }, 800);
+      }
+    });
+  } else if(vid.canPlayType('application/vnd.apple.mpegurl')){
+    vid.src = url;
+    vid.addEventListener('loadedmetadata', ()=>{
+      hideLoading();
+      setStatus('on', ch.name, getCatLabel(ch.cat)+' • Live');
+      vid.play();
+    });
+    vid.addEventListener('error', ()=>{
+      hideLoading();
+      setStatus('err', ch.name, 'Error');
+    });
+  }
+}
+
+function closeModal(){
+  document.getElementById('tokenModal').classList.remove('show');
+  pendingChannel = null;
+}
+
+function playFromModal(){
+  const url = document.getElementById('tokenInput').value.trim();
+  if(!url){ showToast('URL দিন!'); return; }
+  if(!url.includes('m3u8')){ showToast('সঠিক m3u8 URL দিন!'); return; }
+  if(pendingChannel){
+    savedUrls[pendingChannel.slug] = url;
+    const ch = pendingChannel;
+    closeModal();
+    playChannel(ch, url);
+  }
+}
+
+function filterCat(cat, btn){
+  currentCat = cat;
+  document.querySelectorAll('.cat').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  render();
+}
+
+function searchCh(){
+  currentSearch = document.getElementById('searchInput').value;
+  render();
+}
+
+function getFiltered(){
+  return channels.filter(ch=>{
+    const catOk = currentCat==='all' || ch.cat===currentCat;
+    const srch = ch.name.toLowerCase().includes(currentSearch.toLowerCase());
+    return catOk && srch;
+  });
+}
+
+function render(){
+  const list = getFiltered();
+  const el = document.getElementById('channelList');
+  const nr = document.getElementById('noResult');
+  document.getElementById('chCount').textContent = '('+list.length+')';
+  if(!list.length){ el.innerHTML=''; nr.style.display='block'; return; }
+  nr.style.display='none';
+  el.innerHTML = list.map(ch=>{
+    const imgSrc = ch.img ? IMG_BASE + encodeURIComponent(ch.img) : '';
+    const isActive = ch.slug === activeSlug;
+    return `<div class="ch-item${isActive?' active':''}" id="chi-${ch.slug}" onclick='selectChannel(${JSON.stringify(ch.slug)})'>
+      ${imgSrc ? `<img class="ch-logo" src="${imgSrc}" alt="${ch.name}" onerror="this.style.opacity='0'">` : `<div class="ch-logo" style="display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--text3)">${ch.name.slice(0,4)}</div>`}
+      <div class="ch-info">
+        <div class="ch-name">${ch.name}</div>
+        <div class="ch-cat">${getCatLabel(ch.cat)}</div>
+      </div>
+      <span class="ch-live-pill">LIVE</span>
+    </div>`;
+  }).join('');
+}
+
+function selectChannel(slug){
+  const ch = channels.find(c=>c.slug===slug);
+  if(ch) playChannel(ch);
+}
+
+// Close modal on bg click
+document.getElementById('tokenModal').addEventListener('click', function(e){
+  if(e.target===this) closeModal();
+});
+
+// Enter key in modal input
+document.getElementById('tokenInput').addEventListener('keydown', function(e){
+  if(e.key==='Enter') playFromModal();
+});
+
+render();
+</script>
+</body>
+</html>
